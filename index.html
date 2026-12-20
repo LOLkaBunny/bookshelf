@@ -1,0 +1,507 @@
+test<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Книжная полка</title>
+<meta name="claude:search" content="Пиксельная игра-книжная полка для Telegram: игрок ставит прочитанные книги на стеллажи «Прочитано», «Хочу прочитать» и «Куплено» и получает монетки. За монетки в магазине покупается декор — растения и фигурки, книги и декор можно перетаскивать. Есть импорт библиотеки из CSV-экспорта Goodreads. Похоже на уютный трекер чтения в стиле пиксель-арт.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/press-start-2p@5/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/pixelify-sans@5/index.css">
+<script src="https://telegram.org/js/telegram-web-app.js" async></script>
+<style>
+:root{--bg:#2b1d14;--panel:#1f1510;--ink:#f6e7c8;--muted:#c9b08a;--gold:#f2c94c;--wood:#8a5a33;--woodD:#5e3b1f;--woodL:#b07a48;--red:#e05a4a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:'Press Start 2P',monospace;font-size:10px;line-height:1.7;-webkit-tap-highlight-color:transparent;overflow-x:clip}
+body{background-image:repeating-linear-gradient(0deg,#2f2017 0 6px,#2b1d14 6px 12px);min-height:100vh}
+img{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+button{font-family:inherit;font-size:9px;color:var(--ink);background:#6b4226;border:0;padding:9px 10px;min-height:36px;box-shadow:inset -3px -3px 0 #3d2412,inset 3px 3px 0 #a26a3f,0 0 0 3px #000;cursor:pointer;margin:4px}
+button:active{box-shadow:inset 3px 3px 0 #3d2412,0 0 0 3px #000}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+button.gold{background:#c99a1e;color:#2b1d14;box-shadow:inset -3px -3px 0 #8a6610,inset 3px 3px 0 #f2d77a,0 0 0 3px #000}
+button.dim{background:#3a2a1f;box-shadow:inset -3px -3px 0 #1f150e,inset 3px 3px 0 #5a4232,0 0 0 3px #000}
+button:disabled{opacity:.45;cursor:default}
+input,select{font-family:inherit;font-size:12px;width:100%;background:var(--ink);color:#2b1d14;border:3px solid #000;padding:9px;margin:4px 0 10px}
+h2{font-size:12px;margin:0 0 12px;color:var(--gold)}
+p{margin:0 0 10px}
+.muted{color:var(--muted);font-size:8px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:8px 12px;background:var(--panel);border-bottom:4px solid #000}
+header h1{font-size:12px;margin:0;flex:1 1 140px;color:var(--gold)}
+.coins{display:flex;align-items:center;gap:6px;color:var(--gold);font-size:12px;margin-right:6px}
+.hint{text-align:center;color:var(--muted);font-size:8px;padding:10px 12px 0}
+</style>
+<header>
+  <h1>Книжная полка</h1>
+  <div class="coins"><img id="coinIcon" width="24" height="24" alt=""><span id="coins">0</span></div>
+  <button class="gold" id="btnAdd">+ Книга</button>
+  <button id="btnShop">Магазин</button>
+  <button id="btnImport">Импорт</button>
+</header>
+<div class="hint">Перетаскивай книги и декор. Нажми на книгу — увидишь обложку.</div>
+
+<style>
+.room{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;padding:16px 4px}
+.case{background:var(--woodD);padding:10px 12px 8px;border:4px solid #000;box-shadow:inset 0 0 0 4px var(--wood),inset 0 0 0 7px #000}
+.sign{background:var(--panel);border:3px solid #000;color:var(--gold);text-align:center;padding:6px;margin-bottom:10px;font-size:9px}
+.sign small{color:var(--muted);font-size:8px}
+.row{position:relative;display:flex;align-items:flex-end;gap:3px;height:138px;width:306px;padding:0 3px;background:linear-gradient(#170e07,#2a1a0e);border-bottom:9px solid var(--woodL);box-shadow:0 3px 0 #000,inset 0 -2px 0 #000;margin-bottom:8px}
+.row.empty::after{content:'пусто';position:absolute;inset:0;display:grid;place-items:center;color:#5a4232;font-size:8px;pointer-events:none}
+.item{position:relative;touch-action:none;cursor:grab;flex:none;user-select:none;-webkit-user-select:none}
+.lbl{position:absolute;left:4px;right:4px;top:12px;bottom:12px;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden}
+.lbl span{writing-mode:vertical-rl;font:400 11px/1.15 'Pixelify Sans',monospace;max-height:100%;text-align:center;overflow-wrap:anywhere}
+.item.dragging{opacity:.25}
+.marker{flex:none;width:4px;height:70%;background:var(--gold)}
+.marker.bad{background:var(--red)}
+.ghost{position:fixed;pointer-events:none;z-index:1000;filter:drop-shadow(0 6px 0 rgba(0,0,0,.5))}
+.actions{display:flex;flex-wrap:wrap;justify-content:center}
+.actions button{font-size:8px;padding:7px 8px;min-height:32px}
+</style>
+<main class="room" id="room"></main>
+
+<style>
+.boxwrap{max-width:980px;margin:0 auto 40px;padding:0 10px}
+.box{background:#3b2616;border:4px solid #000;box-shadow:inset 0 0 0 4px #7a5230;padding:12px;min-height:110px}
+.box h3{font-size:10px;margin:0 0 8px;color:var(--gold)}
+.boxitems{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;min-height:66px}
+.box.over{box-shadow:inset 0 0 0 4px var(--gold)}
+</style>
+<section class="boxwrap"><div class="box box-drop" id="box"><h3 id="boxTitle">Коробка</h3><div class="boxitems" id="boxItems"></div></div></section>
+
+<style>
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:500;padding:12px}
+.modal{background:#3a2a1f;border:4px solid #000;box-shadow:inset 0 0 0 4px var(--wood);padding:18px;max-width:440px;width:100%;max-height:90vh;overflow:auto}
+.seg{display:flex;flex-wrap:wrap;margin:4px 0 12px}
+.seg button.on{background:#c99a1e;color:#2b1d14}
+.shop{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px;margin-bottom:10px}
+.shop-item{background:var(--panel);border:3px solid #000;padding:10px 6px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.shop-item .pic{height:80px;display:flex;align-items:flex-end}
+.shop-item .nm{font-size:8px;min-height:2.6em}
+.star{color:#6fd3e6}
+.cover{position:relative;width:160px;height:220px;margin:0 auto 14px}
+.cover .t{position:absolute;left:30px;right:22px;top:88px;text-align:center;font-size:9px;color:#fff;text-shadow:2px 2px 0 #000;overflow-wrap:anywhere;line-height:1.5}
+.cover .a{position:absolute;left:30px;right:22px;top:176px;text-align:center;font-size:7px;color:#fff;text-shadow:1px 1px 0 #000;overflow-wrap:anywhere}
+.res{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.hit{display:block;width:100%;margin:0;text-align:left;font-size:8px;line-height:1.6;padding:10px;background:var(--panel);box-shadow:inset 0 0 0 3px #000}
+.hit b{display:block;font-weight:400;color:var(--gold);font-size:9px;margin-bottom:4px}
+.hit .m{color:var(--muted);font-family:'Pixelify Sans',monospace;font-size:13px;line-height:1.3}
+.hit.match{box-shadow:inset 0 0 0 3px var(--gold)}
+.ed{background:var(--panel);border:3px solid #000;padding:10px;margin:8px 0 12px;font-family:'Pixelify Sans',monospace;font-size:14px;line-height:1.35}
+.ed b{font-family:'Press Start 2P',monospace;font-weight:400;font-size:9px;color:var(--gold);display:block;margin-bottom:6px;line-height:1.6}
+.qwrap{position:relative;margin:4px 0 10px}
+.qwrap input{margin:0}
+.sugg{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--panel);border:3px solid #000;border-top:0;max-height:330px;overflow:auto}
+.sug{display:block;width:100%;margin:0;text-align:left;font-size:8px;line-height:1.5;padding:9px 10px;background:transparent;box-shadow:none;border-bottom:2px solid #3a2a1f;min-height:44px}
+.sug:hover,.sug.act{background:#5a3a22;box-shadow:none}
+.sug b{display:block;font-weight:400;color:var(--gold);margin-bottom:3px;overflow-wrap:anywhere}
+.sug .m{color:var(--muted);font-family:'Pixelify Sans',monospace;font-size:13px;line-height:1.25}
+.sug-note{padding:10px;color:var(--muted);font-family:'Pixelify Sans',monospace;font-size:13px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--panel);border:3px solid #000;box-shadow:0 0 0 3px var(--gold);padding:10px 14px;z-index:900;font-size:9px;max-width:90vw;text-align:center;transition:opacity .3s}
+</style>
+<div id="toast" class="toast" style="opacity:0;pointer-events:none"></div>
+
+<script>
+{
+// ---------- константы ----------
+const S=3, ROW_W=100, ROW_H=46, GAP=1, ROWS=3, DS=2, KEY='bookshelf_v1';
+const CONFIG={invoiceEndpoint:''}; // URL бэкенда бота, который отдаёт ссылку на счёт в Telegram Stars
+const CASES=[{key:'read',name:'Прочитано'},{key:'want',name:'Хочу прочитать'},{key:'owned',name:'Куплено'}];
+const REWARD={read:10,want:2,owned:2};
+const PAL={G:'#2e7d32',g:'#66bb6a',T:'#c1693c',t:'#8d4a2a',k:'#1b1b1b',w:'#f5f5f5',s:'#f2c29b',b:'#3f6fd8',B:'#23408e',r:'#d64545',R:'#8e2525',y:'#f2c94c',Y:'#c99a1e',p:'#8e5bd6',P:'#5b3596',n:'#7a5230',N:'#4e3420',e:'#b0b6bb',E:'#5f6368',o:'#f08a3c',c:'#8fe3f0',C:'#3aa9c4'};
+const BOOK_COLORS=['#c0392b','#2e86c1','#27ae60','#8e44ad','#d35400','#16a085','#2c3e50','#b7950b','#a04000','#1f618d','#7d3c98','#117864','#922b21','#5d6d7e','#d98880','#e59866','#48c9b0','#f4d03f'];
+const ACCENTS=['#f2c94c','#f5f5f5','#e74c3c','#6fd3e6','#1b1b1b'];
+
+const SPR={
+coin:["..yyyy..",".yYYYYy.","yYyyyyYy","yYyYYyYy","yYyYYyYy","yYyyyyYy",".yYYYYy.","..yyyy.."],
+fern:["...g....g...","..gG...gG...",".gGg.g.Gg.g.","..gGgGgGgGg.","...gGgGgGg..","....gGgGg...",".....GgG....","..TTTTTTTT..","..tTTTTTTt..","...TTTTTT...","...tTTTTt...","....tttt...."],
+cactus:[".....g......","....gGg.....",".g..gGg.....","gGg.gGg..g..","gGg.gGg.gGg.",".gGggGg.gGg.","..ggGGggGg..","....gGgg....","....gGg.....","..TTTTTTT...","..tTTTTTt...","...TTTTT....","...ttttt...."],
+succulent:["....g.g.....","..g.gGg.g...",".gGgGgGgGg..","gGgGgGgGgGg.",".gGgGgGgGg..","..wwwwwww...","..weeeeew...","...wwwww...","...wwwww..."],
+lamp:["..yyyyyy..",".yYYYYYYy.","yYyyyyyyYy","YYYYYYYYYY","....nn....","....nn....","....nn....","....nn....","..NNNNNN..",".NNNNNNNN."],
+cat:["k...k....","kk.kk....","kkkkk....","kykyk....","kkkkk...k",".kkkk..k.",".kkkkkkk.",".kkkkkkk.",".k.k.k.k."],
+ghost:["..wwwww..",".wwwwwww.","wwkwwwkww","wwkwwwkww","wwwwwwwww","wwwwrwwww","wwwwwwwww","wwwwwwwww","w.ww.ww.w"],
+knight:["....eee....","...eeeee...","...eEkEe...","...eeeee...","..reeeeer..","..reEEEer.e","..reEEEere.","...eEEEe.e.","...ee.ee.e.","...ee.ee...","..EEE.EEE..",".NNNNNNNNN."],
+wizard:["......p.....",".....pPp....","....pPyPp...","...pPPPPPp..","..ppppppppp.","....sksks...","....swwws..y","...pwwwwwp.n","..ppPwwwPpnn","..ppPPwPPp.n","..ppPPPPPp.n",".NNNNNNNNNNN"],
+robot:[".....r.....",".....e.....","..eeeeeee..","..eCeeeCe..","..eeeeeee..","..eEkkkEe..","...eeeee...",".EebbbbbeE.",".E.bbybb.E.","...bbbbb...","...E...E...","..EE...EE.."],
+dragon:["..........gg..",".........gGGg.","..g.....gGkGg.",".gGg...gGGGGgy",".gGGg.gGGGg...","..gGGgGGGg....","...gGGGGGGg...","..gGGyyGGGGg..",".gGGyyyyGGGg.g",".gGGyyyyGGGGgg","..gGGyyGGGGg..","..gG.gG..gGg..",".gg..gg...gg.."],
+orb:["...cccc...","..cwcccc..",".cwcccCcc.",".ccccpCcc.",".cccpPpcc.",".ccCpppcc.","..cCCCcc..","...cccc...","..NNNNNN..",".NnnnnnnN.",".NNNNNNNN."]
+};
+const DECOR={
+ fern:{name:'Папоротник',price:15},
+ cactus:{name:'Кактус',price:20},
+ succulent:{name:'Суккулент',price:25},
+ cat:{name:'Котик',price:35},
+ lamp:{name:'Лампа',price:40},
+ ghost:{name:'Призрак',price:45},
+ knight:{name:'Рыцарь',price:60},
+ wizard:{name:'Волшебник',price:70},
+ robot:{name:'Робот',price:80},
+ orb:{name:'Хрустальный шар',stars:25},
+ dragon:{name:'Дракон',stars:50},
+ goldcat:{name:'Золотой кот',stars:75,sprite:'cat',pal:{k:'#f2c94c',y:'#1b1b1b'}}
+};
+const EMBLEMS=[
+ ["...aa...","...aa...","aaaaaaaa",".aaaaaa.","..aaaa..",".aa..aa.","aa....aa","........"],
+ ["..aaa...",".aa.....","aa......","aa......","aa......",".aa.....","..aaa...","........"],
+ [".aa..aa.","aaaaaaaa","aaaaaaaa","aaaaaaaa",".aaaaaa.","..aaaa..","...aa...","........"],
+ ["...aa...","..aaaa..",".aaaaaa.","aaaaaaaa","..aaaa..","...aa...","...aa...","..aaaa.."],
+ [".......a","......aa",".....aa.","a..aaa..",".aaaa...","..aa....",".a.a....","a......."],
+ ["........","..aaaa..",".a....a.","a..aa..a","a..aa..a",".a....a.","..aaaa..","........"]
+];
+
+// ---------- утилиты ----------
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+function hash(s){let h=2166136261;for(const ch of s){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function rgb(hex){const n=parseInt(hex.slice(1),16);return[n>>16,n>>8&255,n&255]}
+function shade(hex,a){return'#'+rgb(hex).map(v=>Math.max(0,Math.min(255,Math.round(a<0?v*(1+a):v+(255-v)*a))).toString(16).padStart(2,'0')).join('')}
+function lum(hex){const[r,g,b]=rgb(hex);return(.299*r+.587*g+.114*b)/255}
+function hue(hex){const[r,g,b]=rgb(hex).map(v=>v/255),mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;if(!d)return 400+mx;let h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;return(h*60+360)%360}
+function cv(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return[c,c.getContext('2d')]}
+function sprite(rows,pal){const w=Math.max(...rows.map(r=>r.length)),h=rows.length;const[c,x]=cv(w,h);rows.forEach((r,y)=>[...r].forEach((ch,i)=>{const col=(pal&&pal[ch])||PAL[ch];if(ch==='.'||!col)return;x.fillStyle=col;x.fillRect(i,y,1,1)}));return{url:c.toDataURL(),w,h}}
+function toast(msg){const t=$('toast');t.textContent=msg;t.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.opacity=0,2200)}
+
+// ---------- арт книг ----------
+function spine(b){
+ const{w,h,color:c,accent:a}=b,[cnv,x]=cv(w,h),dark=shade(c,-.4),light=shade(c,.3),p=(X,Y,col,W=1,H=1)=>{x.fillStyle=col;x.fillRect(X,Y,W,H)};
+ p(0,0,c,w,h);p(0,0,dark,1,h);p(w-1,0,dark,1,h);p(1,0,light,1,h);p(0,0,dark,w,1);p(0,h-1,dark,w,1);
+ if(b.pattern===0){p(1,2,a,w-2);p(1,h-3,a,w-2)}
+ else if(b.pattern===1){p(1,1,a,w-2,3)}
+ else if(b.pattern===2){p(1,2,a,w-2);p(1,h-4,a,w-2);p(1,h-3,a,w-2)}
+ else{p(Math.floor(w/2),3,a);p(Math.floor(w/2),h-4,a)}
+ return{url:cnv.toDataURL(),w,h};
+}
+function coverURL(b){
+ const W=32,H=44,[cnv,x]=cv(W,H),dark=shade(b.color,-.45),light=shade(b.color,.25),a=b.accent,p=(X,Y,col,w=1,h=1)=>{x.fillStyle=col;x.fillRect(X,Y,w,h)};
+ p(0,0,b.color,W,H);p(0,0,dark,2,H);p(2,0,light,1,H);p(0,0,dark,W,1);p(0,H-1,dark,W,1);p(W-1,0,dark,1,H);
+ p(5,3,a,W-8);p(5,H-4,a,W-8);p(5,3,a,1,H-6);p(W-4,3,a,1,H-6);
+ EMBLEMS[b.emblem].forEach((r,y)=>[...r].forEach((ch,i)=>{if(ch==='a')p(13+i,6+y,a)}));
+ p(8,33,a,W-14);
+ return cnv.toDataURL();
+}
+
+// ---------- состояние ----------
+let state;
+function fresh(){const s={v:3,coins:20,items:{},cases:{},box:[]};CASES.forEach(c=>s.cases[c.key]=Array.from({length:ROWS},()=>[]));const id=uid();s.items[id]={kind:'decor',type:'fern'};s.cases.read[0].push(id);return s}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.items&&s.cases)return s}catch(e){}return null}
+
+const cache={};
+function art(id){const it=state.items[id];if(it.kind==='book')return cache[id]||(cache[id]=spine(it));const d=DECOR[it.type],k='d:'+it.type;return cache[k]||(cache[k]=sprite(SPR[d.sprite||it.type],d.pal))}
+const itemW=id=>{const it=state.items[id];return it.kind==='book'?it.w:art(id).w*DS};
+const rowWidth=(row,ex)=>row.reduce((s,id)=>id===ex?s:s+itemW(id)+GAP,0);
+function findLoc(id){for(const k in state.cases){const rows=state.cases[k];for(let r=0;r<rows.length;r++){const i=rows[r].indexOf(id);if(i>=0)return{k,r,i}}}const i=state.box.indexOf(id);return i>=0?{box:true,i}:null}
+function detach(id){const l=findLoc(id);if(!l)return;if(l.box)state.box.splice(l.i,1);else state.cases[l.k][l.r].splice(l.i,1)}
+function placeAuto(id,k){const rows=state.cases[k],w=itemW(id)+GAP;for(const row of rows)if(rowWidth(row)+w<=ROW_W){row.push(id);return}rows.push([id])}
+function placeDecorAnywhere(id){for(const c of CASES){const rows=state.cases[c.key];for(const row of rows)if(rowWidth(row)+itemW(id)+GAP<=ROW_W){row.push(id);return c.name}}state.box.push(id);return null}
+function setShelf(id,k){const b=state.items[id];if(b.kind!=='book'||b.shelf===k)return 0;b.shelf=k;if(k==='read'&&!b.rewarded){b.rewarded=true;state.coins+=REWARD.read;return REWARD.read}return 0}
+
+const seedOf=b=>hash((b.title||'').toLowerCase()+'|'+(b.author||'').toLowerCase());
+let mctx;
+function textW(t,px){try{mctx=mctx||document.createElement('canvas').getContext('2d');mctx.font=px+"px 'Pixelify Sans', monospace";return mctx.measureText(t).width}catch(e){return t.length*px*.55}}
+// размер корешка подбирается под длину названия: выше книга и больше колонок текста
+function sizeFor(title,r){
+ let h=30+Math.floor(r()*9);const tw=textW(title||'',11)*1.15+8,L=()=>h*S-26;
+ let cols=Math.max(1,Math.ceil(tw/L()));
+ while(cols>1&&h<ROW_H-1){h++;cols=Math.max(1,Math.ceil(tw/L()))}
+ cols=Math.min(cols,4);
+ const w=cols===1?10+Math.floor(r()*2):cols===2?13+Math.floor(r()*2):cols===3?17:21;
+ return{w,h};
+}
+function makeBook(meta,shelf){
+ const r=rng(seedOf(meta));
+ const color=BOOK_COLORS[Math.floor(r()*BOOK_COLORS.length)];
+ let accent=ACCENTS[Math.floor(r()*ACCENTS.length)];if(lum(color)>.62)accent='#1b1b1b';else if(accent==='#1b1b1b'&&lum(color)<.35)accent='#f2c94c';
+ const{w,h}=sizeFor(meta.title,r);
+ return{kind:'book',title:meta.title,author:meta.author||'',isbn:meta.isbn||'',publisher:meta.publisher||'',year:meta.year||'',pages:meta.pages||'',src:meta.src||'',
+  shelf,color,accent,w,h,pattern:Math.floor(r()*4),emblem:Math.floor(r()*EMBLEMS.length),rewarded:shelf==='read'};
+}
+const hasIsbn=isbn=>isbn&&Object.values(state.items).some(i=>i.kind==='book'&&i.isbn===isbn);
+function addBook(meta,shelf){const id=uid();state.items[id]=makeBook(meta,shelf);state.coins+=REWARD[shelf];placeAuto(id,shelf);return REWARD[shelf]}
+function migrate(s){
+ if(s.v>=3)return s;
+ for(const id in s.items){const b=s.items[id];if(b.kind!=='book')continue;const r=rng(seedOf(b));r();r();Object.assign(b,sizeFor(b.title,r));delete cache[id]}
+ state=s;for(const k in s.cases){const ids=s.cases[k].flat();s.cases[k]=Array.from({length:ROWS},()=>[]);ids.forEach(id=>placeAuto(id,k))}
+ s.v=3;return s;
+}
+
+// ---------- отрисовка ----------
+function itemEl(id){const a=art(id),it=state.items[id],d=document.createElement('div'),sc=it.kind==='book'?S:S*DS;d.className='item';d.dataset.id=id;
+ d.innerHTML=`<img src="${a.url}" width="${a.w*sc}" height="${a.h*sc}" alt="${esc(it.kind==='book'?it.title:DECOR[it.type].name)}" draggable="false">`;
+ if(it.kind==='book'){const dark=lum(it.color)>.6;d.insertAdjacentHTML('beforeend',`<div class="lbl"><span style="color:${dark?'#1b1b1b':'#fff'};text-shadow:${dark?'none':'1px 1px 0 rgba(0,0,0,.6)'}">${esc(it.title)}</span></div>`);d.title=it.title+(it.author?' — '+it.author:'')}
+ return d}
+function render(){
+ $('coins').textContent=state.coins;
+ const room=$('room');room.innerHTML='';
+ CASES.forEach(c=>{
+  const n=Object.values(state.items).filter(i=>i.kind==='book'&&i.shelf===c.key).length;
+  const el=document.createElement('div');el.className='case';
+  el.innerHTML=`<div class="sign">${c.name}<br><small>книг: ${n}</small></div><div class="rows"></div><div class="actions"><button data-act="clear" data-k="${c.key}">Убрать всё</button><button data-act="arrange" data-k="${c.key}">Расставить</button><button data-act="color" data-k="${c.key}">По цвету</button></div>`;
+  const rows=el.querySelector('.rows');
+  state.cases[c.key].forEach((row,ri)=>{const rd=document.createElement('div');rd.className='row'+(row.length?'':' empty');rd.dataset.k=c.key;rd.dataset.r=ri;row.forEach(id=>rd.appendChild(itemEl(id)));rows.appendChild(rd)});
+  room.appendChild(el);
+ });
+ const bi=$('boxItems');bi.innerHTML='';
+ state.box.forEach(id=>bi.appendChild(itemEl(id)));
+ $('boxTitle').textContent=`Коробка (${state.box.length})`+(state.box.length?'':' — сюда можно перетащить книгу или декор');
+ fitLabels();
+}
+// если название всё же не влезло — уменьшаем шрифт, пока не влезет
+function fitLabels(){document.querySelectorAll('.lbl span').forEach(sp=>{const p=sp.parentElement;let f=11;sp.style.fontSize='';
+ while(f>7&&(sp.offsetWidth>p.clientWidth+1||sp.scrollHeight>p.clientHeight+1)){f-=.5;sp.style.fontSize=f+'px'}})}
+function commit(){save();render()}
+
+// ---------- кнопки стеллажей ----------
+$('room').addEventListener('click',e=>{
+ const b=e.target.closest('button[data-act]');if(!b)return;const k=b.dataset.k,rows=state.cases[k];
+ if(b.dataset.act==='clear'){rows.forEach(r=>state.box.push(...r));state.cases[k]=Array.from({length:ROWS},()=>[]);toast('Всё лежит в коробке');}
+ if(b.dataset.act==='arrange'){const ids=state.box.filter(id=>state.items[id].kind==='book'&&state.items[id].shelf===k);if(!ids.length){toast('В коробке нет книг с этого стеллажа');return}
+  ids.forEach(id=>{detach(id);placeAuto(id,k)});toast('Книги расставлены');}
+ if(b.dataset.act==='color'){const ids=[];rows.forEach(r=>{for(let i=r.length-1;i>=0;i--)if(state.items[r[i]].kind==='book')ids.push(...r.splice(i,1))});
+  ids.sort((a,b)=>hue(state.items[a].color)-hue(state.items[b].color)).forEach(id=>placeAuto(id,k));toast('Радуга!');}
+ commit();
+});
+
+// ---------- перетаскивание ----------
+let drag=null;
+document.addEventListener('pointerdown',e=>{const it=e.target.closest('.item');if(!it||e.button>0)return;drag={id:it.dataset.id,el:it,sx:e.clientX,sy:e.clientY,started:false};});
+document.addEventListener('pointermove',e=>{
+ if(!drag)return;
+ if(!drag.started){if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<6)return;
+  drag.started=true;const r=drag.el.getBoundingClientRect();drag.ox=e.clientX-r.left;drag.oy=e.clientY-r.top;
+  drag.ghost=drag.el.cloneNode(true);drag.ghost.classList.add('ghost');document.body.appendChild(drag.ghost);drag.el.classList.add('dragging');}
+ e.preventDefault();
+ drag.ghost.style.left=(e.clientX-drag.ox)+'px';drag.ghost.style.top=(e.clientY-drag.oy-8)+'px';
+ target(e);
+},{passive:false});
+function clearMarks(){document.querySelectorAll('.marker').forEach(m=>m.remove());$('box').classList.remove('over')}
+function target(e){
+ clearMarks();drag.t=null;
+ const el=document.elementFromPoint(e.clientX,e.clientY);if(!el)return;
+ const row=el.closest('.row');
+ if(row){const kids=[...row.querySelectorAll('.item')].filter(n=>n!==drag.el);let idx=kids.findIndex(n=>{const r=n.getBoundingClientRect();return e.clientX<r.left+r.width/2});if(idx<0)idx=kids.length;
+  const k=row.dataset.k,r=+row.dataset.r,fits=rowWidth(state.cases[k][r],drag.id)+itemW(drag.id)+GAP<=ROW_W;
+  const m=document.createElement('div');m.className='marker'+(fits?'':' bad');row.insertBefore(m,kids[idx]||null);
+  drag.t=fits?{k,r,idx}:null;return}
+ if(el.closest('.box-drop')){$('box').classList.add('over');drag.t={box:true}}
+}
+document.addEventListener('pointerup',e=>{
+ if(!drag)return;const d=drag;drag=null;
+ if(!d.started){openItem(d.id);return}
+ d.ghost.remove();clearMarks();d.el.classList.remove('dragging');
+ if(!d.t){render();return}
+ detach(d.id);let got=0;
+ if(d.t.box)state.box.push(d.id);
+ else{state.cases[d.t.k][d.t.r].splice(d.t.idx,0,d.id);got=setShelf(d.id,d.t.k)}
+ commit();if(got)toast(`Прочитано! +${got} монет`);
+});
+document.addEventListener('pointercancel',()=>{if(!drag)return;if(drag.ghost)drag.ghost.remove();clearMarks();drag.el.classList.remove('dragging');drag=null});
+
+// ---------- модальные окна ----------
+function modal(html){const o=document.createElement('div');o.className='overlay';o.innerHTML=`<div class="modal" role="dialog">${html}</div>`;
+ o.addEventListener('click',e=>{if(e.target===o||e.target.closest('[data-close]'))o.remove()});document.body.appendChild(o);return o}
+
+function openItem(id){
+ const it=state.items[id];
+ if(it.kind==='book'){
+  const moves=CASES.filter(c=>c.key!==it.shelf).map(c=>`<button data-to="${c.key}">→ ${c.name}</button>`).join('');
+  const o=modal(`<div class="cover"><img src="${coverURL(it)}" width="160" height="220" alt=""><div class="t">${esc(it.title)}</div><div class="a">${esc(it.author)}</div></div>
+   <p style="text-align:center">${esc(it.title)}<br><span class="muted">${esc(it.author||'автор не указан')}</span></p>
+   ${edLine(it)?`<p class="muted" style="text-align:center;font-family:'Pixelify Sans',monospace;font-size:13px">${esc(edLine(it))}</p>`:''}
+   <div class="actions">${moves}<button class="dim" data-boxit>В коробку</button><button class="dim" data-del>Удалить</button><button data-close>Закрыть</button></div>`);
+  o.addEventListener('click',e=>{
+   const to=e.target.closest('[data-to]');
+   if(to){detach(id);const got=setShelf(id,to.dataset.to);placeAuto(id,to.dataset.to);o.remove();commit();toast(got?`Прочитано! +${got} монет`:'Книга переехала');}
+   if(e.target.closest('[data-boxit]')){detach(id);state.box.push(id);o.remove();commit()}
+   const del=e.target.closest('[data-del]');
+   if(del){if(!del.dataset.sure){del.dataset.sure=1;del.textContent='Точно удалить?';return}detach(id);delete state.items[id];delete cache[id];o.remove();commit();toast('Книга удалена')}
+  });
+ }else{
+  const d=DECOR[it.type],a=art(id);
+  const o=modal(`<h2>${d.name}</h2><div style="display:flex;justify-content:center;margin:10px 0 16px"><img src="${a.url}" width="${a.w*S*3}" height="${a.h*S*3}" alt=""></div>
+   <div class="actions"><button data-boxit>В коробку</button><button data-close>Закрыть</button></div>`);
+  o.addEventListener('click',e=>{if(e.target.closest('[data-boxit]')){detach(id);state.box.push(id);o.remove();commit()}});
+ }
+}
+
+// ---------- поиск изданий ----------
+const clean=s=>s.replace(/[\s-]/g,'');
+const isISBN=s=>/^(\d{9}[\dXx]|\d{13})$/.test(clean(s));
+function edLine(e){return[e.publisher,e.year,e.pages?e.pages+' стр.':'',e.lang?e.lang.toUpperCase():'',e.isbn?'ISBN '+e.isbn:''].filter(Boolean).join(' · ')}
+async function getJSON(u){let r;try{r=await fetch(u)}catch(e){throw new Error('net')}if(!r.ok)throw new Error('http '+r.status);return r.json()}
+async function searchGoogle(mode,q){
+ const isb=mode==='isbn'||(mode==='all'&&isISBN(q));
+ const gq=isb?'isbn:'+clean(q):mode==='title'?'intitle:'+q:mode==='author'?'inauthor:'+q:q;
+ const j=await getJSON('https://www.googleapis.com/books/v1/volumes?maxResults=20&printType=books&q='+encodeURIComponent(gq));
+ return(j.items||[]).map(v=>{const i=v.volumeInfo||{},ids=i.industryIdentifiers||[];
+  return{title:(i.title||'Без названия')+(i.subtitle?': '+i.subtitle:''),author:(i.authors||[]).join(', '),publisher:i.publisher||'',year:(i.publishedDate||'').slice(0,4),
+   isbn:((ids.find(x=>x.type==='ISBN_13')||ids.find(x=>x.type==='ISBN_10')||{}).identifier)||'',pages:i.pageCount||'',lang:i.language||'',src:'Google Books'}});
+}
+async function searchOLWorks(mode,q){
+ const isb=mode==='isbn'||(mode==='all'&&isISBN(q));
+ const p=isb?'isbn='+clean(q):mode==='title'?'title='+encodeURIComponent(q):mode==='author'?'author='+encodeURIComponent(q):'q='+encodeURIComponent(q);
+ const j=await getJSON('https://openlibrary.org/search.json?limit=15&fields=key,title,author_name,first_publish_year,edition_count&'+p);
+ return(j.docs||[]).map(d=>({key:d.key,title:d.title||'Без названия',author:(d.author_name||[]).join(', '),year:d.first_publish_year||'',editions:d.edition_count||0}));
+}
+async function olEditions(w){
+ const j=await getJSON('https://openlibrary.org'+w.key+'/editions.json?limit=50');
+ return(j.entries||[]).map(e=>({title:(e.title||w.title)+(e.subtitle?': '+e.subtitle:''),author:w.author,publisher:(e.publishers||[]).join(', '),year:((e.publish_date||'').match(/\d{4}/)||[''])[0],
+  isbn:(e.isbn_13||[])[0]||(e.isbn_10||[])[0]||'',pages:e.number_of_pages||'',lang:(((e.languages||[])[0]||{}).key||'').split('/').pop(),src:'Open Library'}));
+}
+const netMsg=`<p class="muted">Каталог не ответил. В превью Claude браузер блокирует запросы к внешним сайтам, поэтому поиск заработает, когда игра будет на своём хостинге (в Telegram). Пока можно ввести книгу вручную.</p>`;
+
+$('btnAdd').onclick=()=>{
+ let mode='all',last=null,seq=0,timer=0,sugg=[],act=-1;
+ const seg=(id,items,on)=>`<div class="seg" id="${id}">${items.map(([v,t])=>`<button type="button" data-v="${v}" class="${v===on?'on':''}">${t}</button>`).join('')}</div>`;
+ const o=modal(`<h2>Новая книга</h2>
+  <form id="fFind"><label for="q">Название, автор или ISBN</label>
+  <div class="qwrap"><input id="q" maxlength="120" placeholder="Начни вводить…" autocomplete="off" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugg"><div class="sugg" id="sugg" role="listbox" hidden></div></div>
+  ${seg('mode',[['all','Всё'],['title','Название'],['author','Автор'],['isbn','ISBN']],'all')}
+  <div class="actions"><button type="button" id="manual">Ввести вручную</button><button type="button" data-close>Отмена</button></div></form>
+  <div class="res" id="res"></div>`);
+ const res=o.querySelector('#res'),q=o.querySelector('#q'),box=o.querySelector('#sugg');
+ const pickSeg=(id,fn)=>o.querySelector('#'+id).onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;o.querySelectorAll('#'+id+' button').forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset.v)};
+ pickSeg('mode',v=>{mode=v;if(q.value.trim())fire(0)});
+
+ // ----- выпадающие подсказки -----
+ function closeS(){box.hidden=true;q.setAttribute('aria-expanded','false');act=-1}
+ function drawS(html){box.innerHTML=html;box.hidden=false;q.setAttribute('aria-expanded','true')}
+ function rowsHTML(){
+  const t=q.value.trim();
+  return sugg.map((s,i)=>`<button type="button" class="sug" data-s="${i}" role="option"><b>${esc(s.title)}</b><span class="m">${esc(s.author||'автор не указан')}${s.key?' · изданий: '+esc(s.editions):(edLine(s)?' · '+esc(edLine(s)):'')}</span></button>`).join('')
+   +`<button type="button" class="sug" data-s="manual" role="option"><b>+ Ввести вручную</b><span class="m">${esc(t)}</span></button>`;
+ }
+ const note=t=>`<div class="sug-note">${t}</div>`;
+ async function run(){
+  const t=q.value.trim(),my=++seq;
+  if(!t){closeS();return}
+  if(mode==='isbn'||/^[\d\s-]+[xX]?$/.test(t)){if(!isISBN(t)){sugg=[];drawS(note('Введи ISBN целиком: 10 или 13 цифр'));return}}
+  else if(t.length<3){sugg=[];drawS(note('Ещё пару букв…'));return}
+  drawS(note('Ищу…'));
+  const[g,w]=await Promise.allSettled([searchGoogle(mode,t),searchOLWorks(mode,t)]);
+  if(my!==seq)return;
+  if(g.status==='rejected'&&w.status==='rejected'){
+   sugg=[];const net=g.reason.message==='net';
+   drawS(note(net?'Каталоги не отвечают. В превью Claude внешние запросы заблокированы — в Telegram поиск заработает.':'Каталог вернул ошибку, попробуй ещё раз.')+rowsHTML());return}
+  const gl=g.status==='fulfilled'?g.value:[],wl=w.status==='fulfilled'?w.value:[];
+  sugg=[...gl.slice(0,6),...wl.slice(0,4)];act=-1;
+  drawS((sugg.length?'':note('Ничего не нашлось'))+rowsHTML());
+ }
+ function fire(d=350){clearTimeout(timer);timer=setTimeout(run,d)}
+ function hl(){const all=box.querySelectorAll('.sug');all.forEach((b,i)=>b.classList.toggle('act',i===act));if(all[act])all[act].scrollIntoView({block:'nearest'})}
+ q.addEventListener('input',()=>fire());
+ q.addEventListener('focus',()=>{if(q.value.trim()&&box.innerHTML)box.hidden=false});
+ q.addEventListener('keydown',e=>{
+  if(box.hidden)return;const n=box.querySelectorAll('.sug').length;if(!n)return;
+  if(e.key==='ArrowDown'){e.preventDefault();act=(act+1)%n;hl()}
+  else if(e.key==='ArrowUp'){e.preventDefault();act=(act-1+n)%n;hl()}
+  else if(e.key==='Escape'){e.preventDefault();closeS()}
+ });
+ o.querySelector('#fFind').onsubmit=e=>{e.preventDefault();const all=box.querySelectorAll('.sug');if(!box.hidden&&all.length)all[act<0?0:act].click();else fire(0)};
+ box.onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;const v=b.dataset.s;closeS();
+  if(v==='manual')return manual();const s=sugg[+v];if(s.key)openWork(s);else{last=null;confirmEd(s)}};
+ o.addEventListener('pointerdown',e=>{if(!e.target.closest('.qwrap'))closeS()});
+
+ async function openWork(w){res.innerHTML='<p class="muted">Загружаю издания…</p>';
+  try{showEditions(await olEditions(w),`<p class="muted">Издания «${esc(w.title)}»:</p>`)}catch(err){res.innerHTML=netMsg}}
+ function showEditions(list,head){
+  last={list,head};
+  const want=isISBN(q.value)?clean(q.value):'';
+  list=[...list].sort((a,b)=>(b.isbn===want)-(a.isbn===want));
+  res.innerHTML=(head||'')+(list.length?list.map((e,i)=>`<button type="button" class="hit${want&&e.isbn===want?' match':''}" data-i="${i}"><b>${esc(e.title)}</b><span class="m">${esc(e.author||'автор не указан')}<br>${esc(edLine(e)||'без выходных данных')}</span></button>`).join(''):'<p class="muted">Изданий не нашлось.</p>');
+  res.onclick=ev=>{const b=ev.target.closest('[data-i]');if(b)confirmEd(list[+b.dataset.i])};
+ }
+ function confirmEd(e){
+  let shelf='read';
+  res.innerHTML=`<div class="ed"><b>${esc(e.title)}</b>${esc(e.author||'автор не указан')}<br>${esc(edLine(e))}${e.src?`<br><span style="opacity:.7">${esc(e.src)}</span>`:''}</div>
+   ${hasIsbn(e.isbn)?'<p class="muted">Это издание уже стоит на полке.</p>':''}
+   <div>Куда поставить</div>${seg('shelf',CASES.map(c=>[c.key,c.name+' +'+REWARD[c.key]]),'read')}
+   <div class="actions"><button class="gold" type="button" id="put">Поставить на полку</button>${last?'<button type="button" id="back">Назад</button>':''}</div>`;
+  pickSeg('shelf',v=>shelf=v);
+  res.onclick=null;
+  res.querySelector('#put').onclick=()=>{const got=addBook(e,shelf);o.remove();commit();toast(`+${got} монет`)};
+  const bk=res.querySelector('#back');if(bk)bk.onclick=()=>showEditions(last.list,last.head);
+ }
+ function manual(){
+  last=null;closeS();
+  res.innerHTML=`<label>Название<input id="mT" maxlength="80" autocomplete="off" value="${esc(isISBN(q.value)?'':q.value.trim())}"></label><label>Автор<input id="mA" maxlength="60" autocomplete="off"></label><label>ISBN (необязательно)<input id="mI" maxlength="20" inputmode="numeric" autocomplete="off" value="${esc(isISBN(q.value)?clean(q.value):'')}"></label>
+   <div class="actions"><button class="gold" type="button" id="mOk">Дальше</button></div>`;
+  res.onclick=null;
+  res.querySelector('#mOk').onclick=()=>{const t=res.querySelector('#mT').value.trim();if(!t)return;confirmEd({title:t,author:res.querySelector('#mA').value.trim(),isbn:clean(res.querySelector('#mI').value)})};
+ }
+ o.querySelector('#manual').onclick=manual;
+ setTimeout(()=>q.focus(),50);
+};
+
+function shopHTML(){return`<h2>Магазин</h2><p class="muted">Монеты: ${state.coins}. Декор появится на свободной полке.</p><div class="shop">${Object.entries(DECOR).map(([k,d])=>{const a=sprite(SPR[d.sprite||k],d.pal);
+ const btn=d.stars?`<button class="gold" data-star="${k}"><span class="star">★</span> ${d.stars}</button>`:`<button data-buy="${k}" ${state.coins<d.price?'disabled':''}>${d.price} мон.</button>`;
+ return`<div class="shop-item"><div class="pic"><img src="${a.url}" width="${a.w*S*2}" height="${a.h*S*2}" alt=""></div><div class="nm">${d.name}</div>${btn}</div>`}).join('')}</div>
+ <p class="muted"><span class="star">★</span> — оплата в Telegram Stars.</p><div class="actions"><button data-close>Закрыть</button></div>`}
+function grant(type){const id=uid();state.items[id]={kind:'decor',type};const where=placeDecorAnywhere(id);commit();toast(where?`${DECOR[type].name} — на полке «${where}»`:`${DECOR[type].name} — в коробке`)}
+$('btnShop').onclick=()=>{
+ const o=modal(shopHTML());
+ o.addEventListener('click',e=>{
+  const b=e.target.closest('[data-buy]');
+  if(b){const d=DECOR[b.dataset.buy];if(state.coins<d.price)return;state.coins-=d.price;grant(b.dataset.buy);o.querySelector('.modal').innerHTML=shopHTML()}
+  const s=e.target.closest('[data-star]');if(s){o.remove();buyPremium(s.dataset.star)}
+ });
+};
+function buyPremium(type){
+ const d=DECOR[type],tg=window.Telegram&&window.Telegram.WebApp;
+ if(tg&&tg.initData&&CONFIG.invoiceEndpoint){
+  // Бэкенд создаёт счёт через Bot API createInvoiceLink (валюта XTR) и отдаёт {link}
+  fetch(CONFIG.invoiceEndpoint+'?item='+encodeURIComponent(type),{headers:{'X-Init-Data':tg.initData}}).then(r=>r.json())
+   .then(({link})=>tg.openInvoice(link,st=>{if(st==='paid')grant(type)})) // в продакшене выдавать предмет по подтверждению с сервера
+   .catch(()=>toast('Не удалось открыть оплату'));
+  return;
+ }
+ const o=modal(`<h2>${d.name}</h2><p>Цена: <span class="star">★</span> ${d.stars} Telegram Stars.</p>
+  <p class="muted">Настоящая оплата включится, когда игра откроется как Mini App в Telegram и будет подключён бот. Сейчас — тестовый режим, предмет выдаётся бесплатно.</p>
+  <div class="actions"><button class="gold" data-test>Получить (тест)</button><button data-close>Отмена</button></div>`);
+ o.querySelector('[data-test]').onclick=()=>{o.remove();grant(type)};
+}
+
+// ---------- импорт Goodreads ----------
+function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];
+ if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}
+ else if(ch==='"')q=true;else if(ch===','){row.push(f);f=''}else if(ch==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(ch!=='\r')f+=ch}
+ if(f||row.length){row.push(f);rows.push(row)}return rows}
+function importGoodreads(text){
+ const rows=parseCSV(text.replace(/^\uFEFF/,''));if(!rows.length)return toast('Файл пустой');
+ const h=rows[0].map(s=>s.trim()),iT=h.indexOf('Title'),iA=h.indexOf('Author'),iS=h.indexOf('Exclusive Shelf'),iO=h.indexOf('Owned Copies'),iI=h.indexOf('ISBN13'),iP=h.indexOf('Publisher'),iY=h.indexOf('Year Published'),iN=h.indexOf('Number of Pages');
+ if(iT<0)return toast('Не похоже на экспорт Goodreads');
+ const have=new Set(Object.values(state.items).filter(i=>i.kind==='book').map(i=>(i.title+'|'+i.author).toLowerCase()));
+ let n=0,coins=0;
+ rows.slice(1).forEach(r=>{const title=(r[iT]||'').trim();if(!title)return;const author=iA>=0?(r[iA]||'').trim():'';const key=(title+'|'+author).toLowerCase();if(have.has(key))return;have.add(key);
+  const ex=iS>=0?(r[iS]||'').trim():'',owned=iO>=0&&+r[iO]>0;const shelf=ex==='read'?'read':owned?'owned':'want';const g=i=>i>=0?(r[i]||'').trim():'';
+  coins+=addBook({title:title.slice(0,80),author:author.slice(0,60),isbn:g(iI).replace(/\D/g,''),publisher:g(iP),year:g(iY),pages:g(iN),src:'Goodreads'},shelf);n++});
+ commit();toast(n?`Импортировано книг: ${n}, +${coins} монет`:'Новых книг не нашлось');
+}
+$('btnImport').onclick=()=>{
+ const o=modal(`<h2>Импорт из Goodreads</h2><p>У Goodreads нет открытого API, поэтому импорт через файл:</p>
+  <p class="muted">Goodreads → My Books → Import and export → Export Library. Скачай CSV и выбери его здесь.</p>
+  <p class="muted">read → «Прочитано», есть в Owned Copies → «Куплено», остальное → «Хочу прочитать».</p>
+  <input type="file" id="csv" accept=".csv,text/csv"><div class="actions"><button data-close>Закрыть</button></div>`);
+ o.querySelector('#csv').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{o.remove();importGoodreads(rd.result)};rd.readAsText(f)};
+};
+
+// ---------- старт ----------
+$('coinIcon').src=sprite(SPR.coin).url;
+function start(data){
+ state=migrate((data&&data.items&&data.cases)?data:(load()||fresh()));save();
+ const tg=window.Telegram&&window.Telegram.WebApp;if(tg){try{tg.ready();tg.expand()}catch(e){}}
+ window.claude?.hot?.snapshot?.(()=>state);
+ render();
+}
+const fontsReady=document.fonts?Promise.race([document.fonts.load("11px 'Pixelify Sans'",'АаZz'),new Promise(r=>setTimeout(r,1500))]).catch(()=>{}):Promise.resolve();
+const boot=d=>fontsReady.then(()=>start(d));
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??null);
+}
+</script>
+</body>
+</html>
